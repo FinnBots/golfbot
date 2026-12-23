@@ -1252,7 +1252,7 @@ body:not(.mode-paid) .app .facts{ display:block !important; }
       <h2 id="rulesTitle">HOW TO PLAY</h2>
       <ul class="rules">
         <li><b>Drag back</b> anywhere on the green, then <b>let go</b> to putt. The further you drag, the harder Bot 2969 hits it.</li>
-        <li>Get the ball in the cup in as few putts as you can. Three holes a day: <b>easy, medium and hard</b>, the same for everyone.</li>
+        <li>Get the ball in the cup in as few putts as you can. Three holes a day: <b>easy, medium and hard</b>. <b>Glitch</b>, a rival robot, plays them too: win more holes than it does.</li>
         <li><b>Nothing moves until you do.</b> Every red gate takes one step each time the ball stops. The dotted outline shows where it goes next.</li>
         <li><b>Sand</b> slows the ball. <b>Water</b> sends it back to where you putted from. A ball hit too hard rolls straight over the cup.</li>
         <li>You have <b>eight putts</b> a hole. Each hole scores <b>200</b>, plus <b>100 for every putt left</b> and <b>200 more</b> for a hole in one. Finish all three for a small time bonus.</li>
@@ -1665,6 +1665,29 @@ function stepGame(s, dtMs){
   return ev;
 }
 
+/* ---- THE MATCH (23 Dec 2026): Glitch, one of the Rogues, plays the same three holes, putt by putt, through simShot above.
+   Before each putt it weighs up RIVAL_TRIES random putts and takes the one that ends nearest the cup by the way round the
+   walls. Nothing is made up: its count is what its ball really took. Seeded from the run, so today's Glitch is one Glitch.
+   Free play only; it never touches the score. */
+const RIVAL='Glitch', RIVAL_TRIES=[9,16,22];
+function wayTo(h){ const d=h.t.split('').map(()=>1e9), s=Math.floor(h.cup.y/T)*COLS+Math.floor(h.cup.x/T); d[s]=0; let q=[s];
+  while (q.length){ const nx=[]; for (const i of q) for (const k of [1,-1,COLS,-COLS]){ const n=i+k; if (h.t[n]==='#'||h.t[n]==='w'||d[n]<=d[i]+1) continue; d[n]=d[i]+1; nx.push(n); } q=nx; }
+  return d; }
+function rivalPutts(h, level, seed){
+  const r=rng32((seed^(0x61C88647*(level+1)))>>>0), d=wayTo(h); let x=h.tee.x, y=h.tee.y, ph=h.gates.map(g=>g.at);
+  for (let n=1;n<=SHOTS;n++){ let best=null, bv=1e9;
+    for (let k=0;k<RIVAL_TRIES[level];k++){ const a=cleanShot(r()*200-100, r()*200-100); if (!a) continue;
+      const q=simShot(h, ph, x, y, a[0], a[1]), gx=q.x-h.cup.x, gy=q.y-h.cup.y;
+      const v = q.r==='cup' ? -1 : (q.r==='water' ? 50 : 0)+d[Math.floor(q.y/T)*COLS+Math.floor(q.x/T)]+Math.sqrt(gx*gx+gy*gy)/2000;
+      if (v<bv){ bv=v; best=q; } }
+    if (!best) continue; if (best.r==='cup') return n; x=best.x; y=best.y; ph=best.ph; }
+  return 0;   /* eight putts and still not in */
+}
+/* holes won: fewer putts wins a hole, the same is a half; a hole not holed loses to one that was */
+function matchOf(results, rival){ let you=0, it=0;
+  for (let k=0;k<LEVELS.length;k++){ const q=results.find(x=>x.level===k), a=q && q.holed ? q.shots : 99, b=rival[k]||99; if (a<b) you++; else if (b<a) it++; }
+  return { you, it }; }
+
 /* ---- SHARE YOUR RESULT (templates/share-result-layer.js; gate verify-share-result.js) ----
    Everyone plays the SAME three holes today, so the card carries counts and colours only: one square a hole
    (green = under par, yellow = par, orange = over, red = not holed, white = not reached), never a putt. */
@@ -1682,7 +1705,7 @@ const shareSecrets = s => { const out=[]; for (let k=0;k<=s.level && k<LEVELS.le
 const HEADLESS = (typeof document === 'undefined');
 if(HEADLESS){
   module.exports = { CFG, RUN, COLS, ROWS, T, BALL_R, CUP_R, CUP_V, V_MAX, H, SHOTS, RUN_MS, CLEAR_MS, HOLE_PTS, SHOT_PTS, ACE_PTS, TIME_STEP, LEVELS, HOLES,
-    newRun, loadHole, stepGame, shoot, next, canShoot, parseHole, gateRect, stepGates, collide, rollStep, cleanShot, simShot, holePts, isSolid, span, rng32, shareResult, shareSecrets };
+    newRun, loadHole, stepGame, shoot, next, canShoot, parseHole, gateRect, stepGates, collide, rollStep, cleanShot, simShot, holePts, isSolid, span, rng32, shareResult, shareSecrets, rivalPutts, matchOf, RIVAL };
 }
 /* ======================= DOM / RENDER / INPUT (browser) =================== */
 if(!HEADLESS){
@@ -1694,6 +1717,24 @@ if(!HEADLESS){
   /* EVERY fresh run is dealt from today's seed (the seed layer is in <head>) */
   function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return newRun(); }
   let s=freshRun(), active=true, prevPhase='play';
+  /* the match against Glitch: free play only (a paid round is started by startRun, which switches it off) */
+  let free=true, foe=null, foeOf=null;
+  const foeScore = k => { if (foeOf!==s){ foeOf=s; foe=[]; } if (foe[k]===undefined) foe[k]=rivalPutts(parseHole(HOLES[k][s.picks[k]]), k, s.seed); return foe[k]; };
+  const puttsOf = n => n+(n===1?' putt':' putts');
+  function dare(){ if (!free) return; const n=foeScore(s.level); say(s, n===1 ? RIVAL+' got a hole in one here! Can you match it?' : n ? RIVAL+' took '+puttsOf(n)+' here. Can you beat that?' : RIVAL+' never got this one in. Can you?', 4200); }
+  /* today's match is kept once a day, on this device; practice and replays never count */
+  function keepMatch(m){ let t={ w:0, l:0, h:0, day:'' }; try{ t=Object.assign(t, JSON.parse(localStorage.getItem('golfbot-match')||'{}')); }catch(e){}
+    try{ const F=window.FB_SEED, day=F && F.daily ? F.dayKey() : '';
+      if (day && t.day!==day){ t.day=day; if (m.you>m.it) t.w++; else if (m.it>m.you) t.l++; else t.h++; localStorage.setItem('golfbot-match', JSON.stringify(t)); } }catch(e){}
+    return t; }
+  function showMatch(){ let el=document.getElementById('gMatch'); if (!free){ if (el) el.hidden=true; return; }
+    if (!el){ el=document.createElement('div'); el.id='gMatch'; el.style.cssText='margin:10px 0 12px;padding:10px 12px;border-radius:12px;background:#0e151d;color:#fff;font-weight:700;line-height:1.45;text-align:center';
+      const b=document.getElementById('retryBtn'); b.parentNode.insertBefore(el,b); }
+    const m=matchOf(s.results, LEVELS.map((L,k)=>foeScore(k))), t=keepMatch(m); el.hidden=false; el.textContent='';
+    const add=(txt,css)=>{ const d=document.createElement('div'); d.textContent=txt; d.style.cssText=css; el.appendChild(d); };
+    add(m.you>m.it ? 'You beat '+RIVAL+'!' : m.it>m.you ? RIVAL+' wins this one' : 'A draw with '+RIVAL, 'font-size:20px;color:'+(m.you>m.it?C.good:m.it>m.you?C.bad:C.amber));
+    add('Holes won: you '+m.you+', '+RIVAL+' '+m.it, 'font-size:15px');
+    if (t.w+t.l+t.h) add('All matches: you '+t.w+', '+RIVAL+' '+t.l+(t.h?', drawn '+t.h:'')+'. New match tomorrow.', 'font-size:13px;color:'+C.muted); }
   /* aim: the putt being lined up — { ax, ay } in the engine's own units, or null. from = where the finger went down */
   const ui = { aim:null, from:null, keys:false, ka:-90, kp:50, cheer:0 };
 
@@ -1729,7 +1770,7 @@ if(!HEADLESS){
   infoBtn.onclick=openRules; document.getElementById('rulesClose').onclick=closeRules;
   rulesO.addEventListener('click',e=>{ if(e.target===rulesO) closeRules(); });
   function resetUi(){ ui.aim=null; ui.from=null; ui.keys=false; ui.ka=-90; ui.kp=50; ui.cheer=0; }
-  function restart(){ s=freshRun(); resetUi(); active=true; prevPhase='play'; overO.classList.remove('show'); paidO.classList.remove('show'); }
+  function restart(){ s=freshRun(); free=true; resetUi(); dare(); active=true; prevPhase='play'; overO.classList.remove('show'); paidO.classList.remove('show'); }
   document.getElementById('restartBtn').onclick=restart;
   function pad(n,w){ return String(n).padStart(w,'0'); }
   function mmss(ms){ const t=Math.max(0,Math.ceil(ms/1000)); return Math.floor(t/60)+':'+pad(t%60,2); }
@@ -1746,7 +1787,7 @@ if(!HEADLESS){
     document.getElementById('oHoles').textContent=String(s.holes)+' of '+LEVELS.length;
     document.getElementById('oPutts').textContent=String(totalPutts())+' · '+parText();
     document.getElementById('oTime').textContent=mmss(s.timeMs);
-    overO.classList.add('show'); document.getElementById('retryBtn').focus(); }
+    showMatch(); overO.classList.add('show'); document.getElementById('retryBtn').focus(); }
   document.getElementById('retryBtn').onclick=restart;
 
   // ---- HUD (the chassis row is hidden: the score lives in the canvas strip) ----
@@ -1835,7 +1876,8 @@ if(!HEADLESS){
     ctx.textAlign='center'; ctx.textBaseline='alphabetic'; ctx.fillStyle = r.holed ? C.good : C.bad; ctx.font='38px '+PX;
     ctx.fillText(r.holed ? shotName(r) : r.why==='time' ? 'OUT OF TIME' : 'OUT OF PUTTS', RUN.w/2, y0+114);
     ctx.fillStyle='#fff'; ctx.font='600 17px '+F; ctx.fillText(r.holed ? r.shots+(r.shots===1?' putt':' putts')+' · par '+r.par+' · +'+r.pts+' points' : 'The ball stays out this time · par was '+r.par, RUN.w/2, y0+150, RUN.w-100);
-    ctx.fillStyle=C.muted; ctx.fillText(r.holed ? (r.level<LEVELS.length-1 ? 'Next: the '+LEVELS[r.level+1].name+' hole' : 'That was the last hole!') : 'The round is over', RUN.w/2, y0+180);
+    if (free){ const n=foeScore(r.level), a=r.holed?r.shots:99, b=n||99; ctx.fillStyle=a<b?C.good:b<a?C.bad:C.amber; ctx.fillText((n?RIVAL+' took '+puttsOf(n):RIVAL+' never got it in')+' · '+(a<b?'you win the hole!':b<a?RIVAL+' wins the hole':'halved'), RUN.w/2, y0+176, RUN.w-100); }
+    ctx.fillStyle=C.muted; ctx.fillText(r.holed ? (r.level<LEVELS.length-1 ? 'Next: the '+LEVELS[r.level+1].name+' hole' : 'That was the last hole!') : 'The round is over', RUN.w/2, y0+(free?202:180));
     ctx.fillStyle='#fff'; ctx.font='20px '+PX; ctx.fillText((r.holed && r.level<LEVELS.length-1 ? 'NEXT HOLE IN ' : 'RESULTS IN ')+Math.ceil(Math.max(0,s.beatT)/1000)+'  ·  TAP TO GO ON', RUN.w/2, y0+230); }
   function drawMsg(){ const m=s.msg; ctx.font='600 16px '+F; const w=Math.min(RUN.w-24, ctx.measureText(m).width+28), x=(RUN.w-w)/2, y=RUN.top+12;
     ctx.fillStyle='#24384d'; rr(x,y,w,32,16); ctx.fill(); ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(m, RUN.w/2, y+16, RUN.w-40); }
@@ -1879,9 +1921,9 @@ if(!HEADLESS){
   });
 
   // ---- engine contract (Paid layer arms/observes a run) ----
-  function startRun(){ s=freshRun(); resetUi(); active=true; prevPhase='play'; rulesO.classList.remove('show'); overO.classList.remove('show'); paidO.classList.remove('show'); }
-  function idleForPaid(){ s=freshRun(); resetUi(); active=false; }
-  function resumeFree(){ s=freshRun(); resetUi(); active=true; prevPhase='play'; overO.classList.remove('show'); }
+  function startRun(){ s=freshRun(); free=false; resetUi(); active=true; prevPhase='play'; rulesO.classList.remove('show'); overO.classList.remove('show'); paidO.classList.remove('show'); }
+  function idleForPaid(){ s=freshRun(); free=false; resetUi(); active=false; }
+  function resumeFree(){ s=freshRun(); free=true; resetUi(); dare(); active=true; prevPhase='play'; overO.classList.remove('show'); }
   window.GOLFBOTEngine = { start:startRun, idle:idleForPaid, resumeFree:resumeFree, state:()=>s, shareResult, shareSecrets };
   function endRun(){ active=false; syncHUD();
     /* holes + putts let the scanner check the score against the rules */
@@ -1896,12 +1938,12 @@ if(!HEADLESS){
       acc+=dt; let guard=0;
       while(acc>=TICK && s.phase==='play' && guard<6){ acc-=TICK; const ev=stepGame(s,TICK);
         if(ev.bounce && now-lastTick>60){ lastTick=now; blip(210,0.04); } if(ev.holed){ blip(880,0.35); ui.cheer=900; } if(ev.water) blip(120,0.25); if(ev.gates) blip(420,0.05);
-        if(ev.round){ blip(660,0.12); resetUi(); } if(ev.boardEnd) blip(200,0.2); if(ev.over) blip(150,0.2); guard++; }
+        if(ev.round){ blip(660,0.12); resetUi(); dare(); } if(ev.boardEnd) blip(200,0.2); if(ev.over) blip(150,0.2); guard++; }
     } else { acc=0; }
     if(s.phase!=='play' && prevPhase==='play' && (s.phase==='dead'||s.phase==='won')) endRun();
     prevPhase=s.phase; syncHUD(); draw(); requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); dare();
 
   // First load: open How-To as an intro (skip Phantom redirect returns). Keeps the 2-inline-script contract.
   try{ var _p=new URLSearchParams(location.search); if(!_p.get('phantom_action') && _p.get('src')!=='browse') openRules(); }catch(e){}
