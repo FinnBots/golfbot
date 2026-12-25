@@ -1883,9 +1883,19 @@ if(!HEADLESS){
       ctx.fillStyle='rgba(0,0,0,.35)'; ctx.beginPath(); ctx.arc(x+1,y+2,4.5,0,7); ctx.fill(); ctx.fillStyle=col; ctx.beginPath(); ctx.arc(x,y,4.5*(1-d/far*0.4),0,7); ctx.fill(); }
     ctx.strokeStyle=col; ctx.lineWidth=4; ctx.beginPath(); ctx.arc(s.ball.x,s.ball.y,19,-Math.PI/2,-Math.PI/2+2*Math.PI*m/100); ctx.stroke(); }
   function drawSplash(){ const p=s.splash; if (!p) return; const k=(s.timeMs-p.t)/600; if (k>1) return; ctx.strokeStyle='rgba(255,255,255,'+(1-k)+')'; ctx.lineWidth=3; for (let i=0;i<2;i++){ ctx.beginPath(); ctx.arc(p.x,p.y,8+k*26+i*9,0,7); ctx.stroke(); } }
+  /* SHOW IT, DON'T SAY IT (25 Dec 2026: 4 played in three days, 0 finished, none stayed two minutes; dragging AT the flag sends the ball away
+     from it). Until the first putt, a hand pulls back from the ball, the dots grow the other way, and it lets go. Drawing only; free play only. */
+  const demoOn = () => free && !s.foe && s.phase==='play' && s.beat==='' && s.level===0 && s.shots===0 && !s.rolling && !ui.aim && !ui.from && !ui.keys;
+  function drawDemo(){ if (!demoOn()) return; const c=reduce?1500:performance.now()%2800, k=c<350?0:c<1350?(c-350)/1000:1, pull=k*(2-k); if (c>2300) return;
+    const x=s.ball.x, y=s.ball.y, gone=c>1700?(c-1700)/600:0;
+    if (!gone && pull>0.08){ ui.aim=[0,-Math.round(45*pull)]; try{ drawAim(); } finally { ui.aim=null; } }
+    if (gone){ ctx.fillStyle='rgba(255,255,255,'+(0.7*(1-gone))+')'; ctx.beginPath(); ctx.arc(x,y-130*gone,BALL_R,0,7); ctx.fill(); }
+    ctx.globalAlpha=gone?Math.max(0,1-gone*2):1; const hx=x, hy=Math.min(ROWS*T-26, y+104*pull);
+    ctx.strokeStyle='#fff'; ctx.lineWidth=5; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(x,y+BALL_R); ctx.lineTo(hx,hy); ctx.stroke(); ctx.lineCap='butt';
+    ctx.fillStyle='#f2a03d'; ctx.strokeStyle='#1d1722'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(hx,hy,gone?22:17,0,7); ctx.fill(); ctx.stroke(); ctx.globalAlpha=1; }
   function drawGreen(){ const h=s.hole; if (stillOf!==h) drawStill(h); ctx.fillStyle=C.bg; ctx.fillRect(0,RUN.top,RUN.w,RUN.h-RUN.top);
     ctx.imageSmoothingEnabled=true; ctx.drawImage(still,0,FY,COLS*T,ROWS*T); ctx.save(); ctx.translate(0,FY);
-    drawWater(); drawCup(); drawGates(); drawPutter(); drawFlag(); drawAim(); drawBall(); drawSplash(); ctx.restore(); }
+    drawWater(); drawCup(); drawGates(); drawPutter(); drawFlag(); drawAim(); drawBall(); drawSplash(); drawDemo(); ctx.restore(); }
   function drawLadder(){ const y=RUN.h-40, w=RUN.w/LEVELS.length;
     LEVELS.forEach((Lv,k)=>{ const cx=w*k+w/2, r=s.results.find(x=>x.level===k), cur=k===s.level && s.phase==='play' && !r;
       ctx.fillStyle = r ? (r.holed ? C.good : C.bad) : cur ? '#fff' : '#7d8c9c';
