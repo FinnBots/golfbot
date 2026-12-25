@@ -1908,6 +1908,13 @@ if(!HEADLESS){
     ctx.fillStyle='#fff'; ctx.font='24px '+PX; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(end ? (got ? 'GLITCH: '+puttsOf(got).toUpperCase() : 'GLITCH GIVES UP') : "GLITCH'S TURN · PUTT "+n, RUN.w/2+14, RUN.top+35, 270);
     const b=skipBtn(); ctx.fillStyle=C.strip; ctx.fillRect(0,RUN.h-78,RUN.w,78); ctx.strokeStyle='#fff'; ctx.lineWidth=2; rr(b.x,b.y,b.w,b.h,14); ctx.stroke(); ctx.fillStyle='#fff'; ctx.fillText('SKIP', RUN.w/2, b.y+b.h/2); }
   const shotName = r => r.shots===1 ? 'HOLE IN ONE!' : r.shots<r.par ? 'UNDER PAR!' : r.shots===r.par ? 'PAR!' : 'IN THE CUP!';
+  /* GLITCH TALKS (25 Dec 2026, the brand leads): a sore loser and a worse winner, one line a hole, picked by the day's seed. Free play only. */
+  const QUIPS={ lose:["The sun was in my eye. I only have two.","That hole moved. I saw it.","I was being polite.","Beep. Best of a hundred?","My ball is broken. So am I, a bit.","I let you. Ask anyone. Not Bot 2969."],
+    win:["I would like that framed, please.","Too easy. I had one eye shut.","I practised on the kitchen floor.","Somebody tell the Small Boss!","Glitch: one. Everybody else: oh dear."],
+    draw:["A draw? I demand a rematch.","Copying me is very flattering.","We are both brilliant. Mostly me."] };
+  function drawQuip(kind, level, y0){ const q=QUIPS[kind], m=q[((s.seed>>>(level*5))+level)%q.length]; ctx.font='600 18px '+F; const w=Math.min(RUN.w-60, ctx.measureText(m).width+36), x=Math.min(RUN.w-w-30, Math.max(30, RUN.w/2+44-w/2)), y=y0-66;
+    ctx.fillStyle='#fdf3e7'; rr(x,y,w,46,16); ctx.fill(); ctx.beginPath(); ctx.moveTo(RUN.w/2+34,y+44); ctx.lineTo(RUN.w/2+62,y+44); ctx.lineTo(RUN.w/2+46,y+72); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#1d1722'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(m, x+w/2, y+24, w-24); ctx.textBaseline='alphabetic'; }
   function drawClear(){ const r=s.results[s.results.length-1]; if (!r) return; const y0=RUN.h/2-130;
     ctx.fillStyle='rgba(14,21,29,.95)'; rr(40,y0,RUN.w-80,free?300:260,18); ctx.fill(); heroBot(RUN.w/2-(free?74:30), y0+14, 60); if (free) drawGlitch(RUN.w/2+44, y0+44, 58);
     ctx.textAlign='center'; ctx.textBaseline='alphabetic'; ctx.fillStyle = r.holed ? C.good : C.bad; ctx.font='38px '+PX;
@@ -1917,7 +1924,7 @@ if(!HEADLESS){
       [['YOU', r.holed?r.shots:0, a<b], [RIVAL.toUpperCase(), n, b<a]].forEach((q,i)=>{ const y=y0+146+i*28; ctx.fillStyle=q[2]?C.good:'#fff'; ctx.font='26px '+PX;
         ctx.textAlign='left'; ctx.fillText(q[0], L, y); ctx.textAlign='right'; ctx.fillText(q[1] ? puttsOf(q[1]).toUpperCase() : 'NOT IN', R, y); });
       ctx.fillStyle=C.muted; ctx.fillRect(L, y0+153, R-L, 1); ctx.textAlign='center'; ctx.font='600 17px '+F; ctx.fillStyle=a<b?C.good:b<a?C.bad:C.amber;
-      ctx.fillText((a<b?'You win the hole!':b<a?RIVAL+' wins the hole':"It's a draw")+' · par '+r.par+(r.holed?' · +'+r.pts:''), RUN.w/2, y0+204, RUN.w-100); }
+      ctx.fillText((a<b?'You win the hole!':b<a?RIVAL+' wins the hole':"It's a draw")+' · par '+r.par+(r.holed?' · +'+r.pts:''), RUN.w/2, y0+204, RUN.w-100); drawQuip(a<b?'lose':b<a?'win':'draw', r.level, y0); }
     else {
       ctx.fillStyle='#fff'; ctx.font='600 17px '+F; ctx.fillText(r.holed ? r.shots+(r.shots===1?' putt':' putts')+' · par '+r.par+' · +'+r.pts+' points' : 'The ball stays out this time · par was '+r.par, RUN.w/2, y0+150, RUN.w-100);
       ctx.fillStyle=C.muted; ctx.fillText(r.holed ? (r.level<LEVELS.length-1 ? 'Next: the '+LEVELS[r.level+1].name+' hole' : 'That was the last hole!') : 'The round is over', RUN.w/2, y0+180); }
