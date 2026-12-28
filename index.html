@@ -106,6 +106,7 @@
   .hud{display:none}
   .controls.aimhint{justify-content:center}
   .aimhint p{margin:0;color:var(--muted,#a9b0cf);font-size:14px;font-weight:700;text-align:center}
+  @media (orientation:landscape) and (max-height:500px){.aimhint p{margin:0 18px 16px 0}}
   #game{touch-action:none}
   /* ===== ORIENTATION-AWARE PLAY AREA (JS adds body.is-portrait / .is-landscape from the canvas aspect) =====
      LANDSCAPE games are width-bound → the 1400px .wrap already grows them; nothing extra needed.
@@ -1276,7 +1277,7 @@ body:not(.mode-paid) .app .facts{ display:block !important; }
       <h2 id="rulesTitle">HOW TO PLAY</h2>
       <ul class="rules">
         <li>You play as <b>Bot 2969</b>. <b>Glitch</b> thinks it's the best golfer of all the robots. Take it on over three holes.</li>
-<li><b>Drag back</b> anywhere on the green, then <b>let go</b> to putt. The further you drag, the harder Bot 2969 hits it.</li>
+<li><b>Drag back</b> anywhere on the green, then <b>let go</b> to putt. The further you drag, the harder Bot 2969 hits it. In free play a <b>tap</b> makes a little putt.</li>
         <li>Get the ball in the cup in as few putts as you can. Three holes a day: <b>easy, medium and hard</b>. You putt first, then you watch Glitch play the same hole. Fewest putts wins it.</li>
         <li><b>Nothing moves until you do.</b> Every red gate takes one step each time the ball stops. The dotted outline shows where it goes next.</li>
         <li><b>Sand</b> slows the ball. <b>Water</b> sends it back to where you putted from. A ball hit too hard rolls straight over the cup.</li>
@@ -1774,7 +1775,7 @@ if(!HEADLESS){
     add('Holes won: you '+m.you+', '+RIVAL+' '+m.it, 'font-size:15px');
     if (t.w+t.l+t.h) add('All matches: you '+t.w+', '+RIVAL+' '+t.l+(t.h?', drawn '+t.h:'')+'. New match tomorrow.', 'font-size:13px;color:'+C.muted); }
   /* aim: the putt being lined up — { ax, ay } in the engine's own units, or null. from = where the finger went down */
-  const ui = { aim:null, from:null, keys:false, ka:-90, kp:50, cheer:0 };
+  const ui = { aim:null, from:null, keys:false, ka:-90, kp:50, cheer:0, moved:false, push:false, told:false, said:{} };
 
   document.body.classList.add((RUN.w/RUN.h) < 1 ? 'is-portrait' : 'is-landscape');
   function fitCanvas(){ const box=(function(){ /* CONTENT box, not the border box (see the chassis note) */
@@ -1807,8 +1808,8 @@ if(!HEADLESS){
   function closeRules(){ rulesO.classList.remove('show'); infoBtn.focus(); }
   infoBtn.onclick=openRules; document.getElementById('rulesClose').onclick=closeRules;
   rulesO.addEventListener('click',e=>{ if(e.target===rulesO) closeRules(); });
-  function resetUi(){ show=null; ui.aim=null; ui.from=null; ui.keys=false; ui.ka=-90; ui.kp=50; ui.cheer=0; }
-  function restart(){ s=freshRun(); free=true; resetUi(); dare(); active=true; prevPhase='play'; overO.classList.remove('show'); paidO.classList.remove('show'); }
+  function resetUi(){ show=null; ui.aim=null; ui.from=null; ui.keys=false; ui.ka=-90; ui.kp=50; ui.cheer=0; ui.said={}; }
+  function restart(){ s=freshRun(); free=true; resetUi(); ui.push=false; dare(); active=true; prevPhase='play'; overO.classList.remove('show'); paidO.classList.remove('show'); }
   document.getElementById('restartBtn').onclick=restart;
   function pad(n,w){ return String(n).padStart(w,'0'); }
   function mmss(ms){ const t=Math.max(0,Math.ceil(ms/1000)); return Math.floor(t/60)+':'+pad(t%60,2); }
@@ -1935,6 +1936,12 @@ if(!HEADLESS){
   const QUIPS={ lose:["The sun was in my eye. I only have two.","That hole moved. I saw it.","I was being polite.","Beep. Best of a hundred?","My ball is broken. So am I, a bit.","I let you. Ask anyone. Not Bot 2969."],
     win:["I would like that framed, please.","Too easy. I had one eye shut.","I practised on the kitchen floor.","Somebody tell the Small Boss!","Glitch: one. Everybody else: oh dear."],
     draw:["A draw? I demand a rematch.","Copying me is very flattering.","We are both brilliant. Mostly me."] };
+  /* GLITCH WATCHES YOU PUTT (28 Dec 2026, the brand leads): it heckles, the Small Boss is on your side. Each kind once a hole. Free play only. */
+  const HECKLES={ water:["Splash! Back you go. I brought a towel.","Splash! Back you go. The fish say hello.","Splash! Back you go. Robots float. Balls don't."],
+    sand:["Mind my sandcastle!","I left that sand there. You're welcome.","Lovely beach. Wrong sport."],
+    near:["So close! I would have got that.","The hole says no thank you.","The Small Boss is clapping. For YOU. Rude.","One more little tap. I'm not worried. I'm not."] };
+  function heckle(ev){ const b=s.ball, c=s.hole.cup, x=b.x-c.x, y=b.y-c.y, k = ev.water ? 'water' : s.hole.t[Math.floor(b.y/T)*COLS+Math.floor(b.x/T)]==='s' ? 'sand' : x*x+y*y<90*90 ? 'near' : '';
+    if (!k || ui.said[k]) return; ui.said[k]=true; const q=HECKLES[k]; say(s, q[((s.seed>>>3)+s.level+s.shots)%q.length], 3400); s.msgBy=s.msg; }
   function drawQuip(kind, level, y0){ const q=QUIPS[kind], m=q[((s.seed>>>(level*5))+level)%q.length]; ctx.font='600 18px '+F; const w=Math.min(RUN.w-60, ctx.measureText(m).width+36), x=Math.min(RUN.w-w-30, Math.max(30, RUN.w/2+44-w/2)), y=y0-66;
     ctx.fillStyle='#fdf3e7'; rr(x,y,w,46,16); ctx.fill(); ctx.beginPath(); ctx.moveTo(RUN.w/2+34,y+44); ctx.lineTo(RUN.w/2+62,y+44); ctx.lineTo(RUN.w/2+46,y+72); ctx.closePath(); ctx.fill();
     ctx.fillStyle='#1d1722'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(m, x+w/2, y+24, w-24); ctx.textBaseline='alphabetic'; }
@@ -1953,7 +1960,10 @@ if(!HEADLESS){
       ctx.fillStyle=C.muted; ctx.fillText(r.holed ? (r.level<LEVELS.length-1 ? 'Next: the '+LEVELS[r.level+1].name+' hole' : 'That was the last hole!') : 'The round is over', RUN.w/2, y0+180); }
     if (free){ const b=contBtn(); ctx.fillStyle=C.amber; rr(b.x,b.y,b.w,b.h,14); ctx.fill(); ctx.fillStyle=C.ink; ctx.font='28px '+PX; ctx.textBaseline='middle'; ctx.fillText(r.holed && r.level<LEVELS.length-1 ? 'NEXT: '+LEVELS[r.level+1].name+' HOLE' : 'SEE THE RESULT', RUN.w/2, b.y+b.h/2); return; }
     ctx.fillStyle='#fff'; ctx.font='20px '+PX; ctx.fillText((r.holed && r.level<LEVELS.length-1 ? 'NEXT HOLE IN ' : 'RESULTS IN ')+Math.ceil(Math.max(0,s.beatT)/1000)+'  ·  TAP TO GO ON', RUN.w/2, y0+230); }
-  function drawMsg(){ const m=s.msg; ctx.font='600 16px '+F; const w=Math.min(RUN.w-24, ctx.measureText(m).width+28), x=(RUN.w-w)/2, y=RUN.top+12;
+  function drawMsg(){ const m=s.msg;
+    if (s.msgBy===m){ ctx.font='600 20px '+F; const w=Math.min(RUN.w-90, ctx.measureText(m).width+36), x=(RUN.w-w)/2+28, y=RUN.top+10; drawGlitch(x-34, y+24, 52); ctx.fillStyle='#fdf3e7'; rr(x,y,w,46,16); ctx.fill(); ctx.beginPath(); ctx.moveTo(x+2,y+16); ctx.lineTo(x-12,y+26); ctx.lineTo(x+2,y+34); ctx.closePath(); ctx.fill();
+      ctx.fillStyle='#1d1722'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(m, x+w/2, y+24, w-24); return; }
+    ctx.font='600 16px '+F; const w=Math.min(RUN.w-24, ctx.measureText(m).width+28), x=(RUN.w-w)/2, y=RUN.top+12;
     ctx.fillStyle='#24384d'; rr(x,y,w,32,16); ctx.fill(); ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(m, RUN.w/2, y+16, RUN.w-40); }
   function drawLoading(){ ctx.fillStyle=C.bg; ctx.fillRect(0,RUN.top,RUN.w,RUN.h-RUN.top);
     ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.font='26px '+PX; ctx.fillText('BOT 2969 IS MOWING THE GREEN…', RUN.w/2, RUN.h/2); }
@@ -1975,14 +1985,28 @@ if(!HEADLESS){
   function showTap(p){ if (!show || rulesO.classList.contains('show')) return false; const b=show.done?contBtn():skipBtn();
     if (p && (p.x<b.x-14||p.x>b.x+b.w+14||p.y<b.y-14||p.y>b.y+b.h+14)) return true; if (show.done) goOn(); else show.done=true; return true; }
   const PULL=230;   /* a drag this long (in game units) is full power */
-  function aimFrom(p){ const dx=ui.from.x-p.x, dy=ui.from.y-p.y, m=Math.sqrt(dx*dx+dy*dy), k=Math.min(1,m/PULL)*100/(m||1); if (m<14) return null; const X=Math.abs(dx)<Math.abs(dy)*0.026?0:dx, Y=Math.abs(dy)<Math.abs(dx)*0.026?0:dy; return [Math.round(X*k), Math.round(Y*k)]; }
+  /* THE PUTTS PEOPLE REALLY MAKE (28 Dec 2026: 14 of 40 natural first putts worked; a tap did nothing and a drag at the flag sent the ball
+     backwards). Free play only, gate check-putts.js. A TAP is a little putt to that spot, never over half power, so dragging still wins the
+     hole; on EASY a tap behind a wall goes round it as far as the ball can see. A first drag TOWARDS the flag means "that way" for the round. */
+  const clearLine = (a,c) => { const h=s.hole, m=Math.sqrt((c.x-a.x)*(c.x-a.x)+(c.y-a.y)*(c.y-a.y)), n=Math.ceil(m/6); for (let i=1;i<=n;i++){ const x=a.x+(c.x-a.x)*i/n, y=a.y+(c.y-a.y)*i/n;
+    for (const q of [[0,0],[9,0],[-9,0],[0,9],[0,-9]]){ const k=h.t[Math.floor((y+q[1])/T)*COLS+Math.floor((x+q[0])/T)]; if (k===undefined || k==='w' || (isSolid(k) && (k==='#' || !q[0] && !q[1]))) return false; } } return true; };
+  function roundWay(){ const h=s.hole, b=s.ball, d=wayTo(h); let i=Math.floor(b.y/T)*COLS+Math.floor(b.x/T), best=null;
+    while (d[i]>0 && d[i]<1e9){ const j=[1,-1,COLS,-COLS].map(k=>i+k).find(k=>d[k]<d[i]); if (j===undefined) break; i=j; const c=d[i]?{ x:(i%COLS+0.5)*T, y:(Math.floor(i/COLS)+0.5)*T }:h.cup; if (best && !clearLine(b,c)) break; best=c; }
+    return best; }
+  const tapAim = p => { const b=s.ball, cup=s.hole.cup, far=(a,c)=>Math.sqrt((a.x-c.x)*(a.x-c.x)+(a.y-c.y)*(a.y-c.y)); let g={ x:p.x, y:p.y-FY }; if (p.y<FY || g.y>ROWS*T) return null;
+    if (far(g,cup)<45) g=cup; if (far(g,b)<24 || (s.level===0 && !clearLine(b,g))) g=roundWay()||g;
+    const m=far(g,b)||1, sand=s.hole.t[Math.floor(b.y/T)*COLS+Math.floor(b.x/T)]==='s', v=Math.min(50, Math.max(sand?34:8, Math.sqrt(2*ROLL*(m+(g===cup?26:0)))*100/V_MAX));
+    return [Math.round((g.x-b.x)/m*v), Math.round((g.y-b.y)/m*v)]; };
+  function wayRound(a){ if (!a || !free) return a; if (s.level===0 && s.shots===0){ const w=roundWay(); if (w){ const x=w.x-s.ball.x, y=w.y-s.ball.y, c=(a[0]*x+a[1]*y)/(Math.sqrt(a[0]*a[0]+a[1]*a[1])*Math.sqrt(x*x+y*y)||1);
+      if (c<-0.5) ui.push=true; else if (c>0.2) ui.push=false; } } return ui.push ? [-a[0],-a[1]] : a; }
+  function aimFrom(p){ const dx=ui.from.x-p.x, dy=ui.from.y-p.y, m=Math.sqrt(dx*dx+dy*dy), k=Math.min(1,m/PULL)*100/(m||1); if (m<14) return null; const X=Math.abs(dx)<Math.abs(dy)*0.026?0:dx, Y=Math.abs(dy)<Math.abs(dx)*0.026?0:dy; ui.moved=true; return wayRound([Math.round(X*k), Math.round(Y*k)]); }
   function putt(a){ ui.was=s.rects; const r=a && shoot(s,a[0],a[1]); ui.aim=null; ui.from=null; if (r && r.ok) blip(320+Math.sqrt(a[0]*a[0]+a[1]*a[1])*3,0.06); }
   cv.style.touchAction='none';
   cv.addEventListener('pointerdown', e=>{ e.preventDefault(); if (showTap(toGame(e))) return; if (inBeatNow()){ next(s); return; }
-    if (!canAct()) return; ui.keys=false; ui.from=toGame(e); ui.aim=null; try{ cv.setPointerCapture(e.pointerId); }catch(_){} });
+    if (!canAct()) return; ui.keys=false; ui.moved=false; ui.from=toGame(e); ui.aim=null; try{ cv.setPointerCapture(e.pointerId); }catch(_){} });
   cv.addEventListener('pointermove', e=>{ if (!ui.from || !canAct()) return; ui.aim=aimFrom(toGame(e)); });
   cv.addEventListener('pointerup', e=>{ if (!ui.from) return; if (!canAct()){ ui.from=null; ui.aim=null; return; }
-    const a=aimFrom(toGame(e)); if (a && cleanShot(a[0],a[1])) putt(a); else { ui.from=null; ui.aim=null; say(s,'Drag back further, then let go',1600); } });
+    const p=toGame(e), a=aimFrom(p) || (free && !ui.moved ? tapAim(p) : null), tap=!ui.moved; if (a && cleanShot(a[0],a[1])){ putt(a); if (tap && !ui.told){ ui.told=true; say(s,'Tap for a little putt. Drag back for a big one!',3200); } } else { ui.from=null; ui.aim=null; say(s,'Drag back further, then let go',1600); } });
   cv.addEventListener('pointercancel', ()=>{ ui.from=null; ui.aim=null; });
   cv.addEventListener('contextmenu', e=>e.preventDefault());
   function keyAim(){ const t=ui.ka*Math.PI/180; ui.aim=[Math.round(Math.cos(t)*ui.kp), Math.round(Math.sin(t)*ui.kp)]; }
@@ -2002,7 +2026,7 @@ if(!HEADLESS){
   // ---- engine contract (Paid layer arms/observes a run) ----
   function startRun(){ s=freshRun(); free=false; resetUi(); active=true; prevPhase='play'; rulesO.classList.remove('show'); overO.classList.remove('show'); paidO.classList.remove('show'); }
   function idleForPaid(){ s=freshRun(); free=false; resetUi(); active=false; }
-  function resumeFree(){ s=freshRun(); free=true; resetUi(); dare(); active=true; prevPhase='play'; overO.classList.remove('show'); }
+  function resumeFree(){ s=freshRun(); free=true; resetUi(); ui.push=false; dare(); active=true; prevPhase='play'; overO.classList.remove('show'); }
   window.GOLFBOTEngine = { start:startRun, idle:idleForPaid, resumeFree:resumeFree, state:()=>s, shareResult, shareSecrets };
   function endRun(){ active=false; syncHUD();
     /* holes + putts let the scanner check the score against the rules */
@@ -2015,7 +2039,7 @@ if(!HEADLESS){
   function frame(now){ let dt=now-last; last=now; if(dt>200)dt=200;
     if(active && s.phase==='play' && !rulesO.classList.contains('show')){
       acc+=dt; let guard=0;
-      while(acc>=TICK && s.phase==='play' && guard<6){ acc-=TICK; guard++; if (holdOn()){ if (!show) foeStart(); else if (!show.done) foeStep(TICK); continue; } const ev=stepGame(s,TICK);
+      while(acc>=TICK && s.phase==='play' && guard<6){ acc-=TICK; guard++; if (holdOn()){ if (!show) foeStart(); else if (!show.done) foeStep(TICK); continue; } const was=s.rolling, ev=stepGame(s,TICK); if (free && was && !s.rolling && s.beat==='') heckle(ev);
         if(ev.bounce && now-lastTick>60){ lastTick=now; blip(210,0.04); } if(ev.holed){ blip(880,0.35); ui.cheer=900; } if(ev.water) blip(120,0.25); if(ev.gates) blip(420,0.05);
         if(ev.round){ blip(660,0.12); resetUi(); dare(); } if(ev.boardEnd) blip(200,0.2); if(ev.over) blip(150,0.2); }
     } else { acc=0; }
