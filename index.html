@@ -1239,6 +1239,149 @@ body:not(.mode-paid) .app .facts{ display:block !important; }
 @keyframes fb-coach-in-at{ from{ transform:translateY(10px); } }
 @media (prefers-reduced-motion: reduce){ .fb-coach{ animation:none; transition:none; } }
 </style>
+<script id="fb-lang" data-fb-game="golfbot">
+/* fb-lang v2 — a game in the player's own language (25 Dec 2026). A player on dreamboat.kr asked for Korean; the Founder:
+   "We need to be careful about how language switches are going to be dealt with", then "is this going to be a scale problem".
+   THE WORDS ARE NOT HERE. They are on our own site, one small file per game and language, fetched only when needed:
+     finnstergram.com/lang/index.json            which languages each game has
+     finnstergram.com/lang/<game>.<lang>.json    its words (made by website/scripts/make-game-langs.py)
+   so a new language, or a better word, is a website update and no game is published again. No file = English.
+   0. ENGLISH COMES FIRST (Founder: "absolutely does not interfere or affect the primary English version"): for a player whose
+      phone is in English, with no link and no earlier choice, this layer ends at once: no list, no download, nothing watched
+      or wrapped. The same for a language the game does not have. check-lang.js compares the two builds dot by dot.
+   1. WHO DECIDES: the player's own choice (remembered) > the link (?lang=ko, this tab only) > the phone's language.
+   2. A switch never reloads: words change in place, the run, score and saved bests are untouched.
+   3. Whoever is offered another language has the list on the page and in How to play, each language in its own words.
+   4. The Paid side is English only: in another language its button is not shown; in Paid mode, or coming back from a
+      wallet, this layer does nothing. No translated money terms, ever.
+   5. Only words change. Numbers are carried over, and no game code is touched: it swaps text after the game writes it.
+   A phrase is looked up with its numbers taken out ("12 squares left" -> "# squares left"); {0} {1} put them back.
+   FB_LANG.missed() lists every English phrase shown with no translation: check-lang.js fails on any.
+   In <head>, applied by apply-lang.js. Never hand-edit a game's copy. */
+(function(){
+  'use strict';
+  var BASE = 'https://finnstergram.com/lang/', ME = document.currentScript, GAME = (ME && ME.getAttribute('data-fb-game')) || '';
+  var D = {}, LANGS = {}, HOME = '';
+  /* names, and words that stay as they are in every language */
+  var KEEP = /^(FINN|BOTS|FINNDOTS|Finndots|FinnBots|Bot #|BOT #|GMT|UTC|English|SUMBOT|RAREBOT|FLAGBOT|TONBOT|SORTBOT|GROUPBOT|@\w+|[★●×⟲ⓘ·•—\s]*)$/;
+  var NUM = /\d[\d,]*(?:\.\d+)?(?:st|nd|rd|th|ST|ND|RD|TH)?\b|\d[\d,]*/g;
+  var KEY = 'fb-lang', lang = 'en', missed = {}, dead = false, q = '';
+  try{ q = location.search || ''; }catch(e){}
+  if(/[?&](phantom_action=|src=browse\b)/.test(q)) dead = true;                  // rule 4: a wallet return is left alone
+  function get(s){ try{ return window[s].getItem(KEY); }catch(e){ return null; } }
+  function put(s, v){ try{ window[s].setItem(KEY, v); }catch(e){} }
+  function ok(v){ return v === 'en' || (v && Object.prototype.hasOwnProperty.call(LANGS, v)) ? v : ''; }
+  var link = (/[?&]lang=([a-z]{2}(?:-[A-Za-z]{2,4})?)(?:&|$)/.exec(q) || [])[1] || '';
+  if(link) put('sessionStorage', link);
+  function first(){                                                               // rule 1, in order
+    var mine = ok(get('localStorage')), tab = ok(link) || ok(get('sessionStorage'));
+    if(mine) return mine; if(tab) return tab;
+    try{ var p = (navigator.languages && navigator.languages[0]) || navigator.language || ''; return ok(p) || ok(p.split('-')[0].toLowerCase()) || 'en'; }catch(e){ return 'en'; }
+  }
+  function paid(){ var p = document.getElementById('modePaid'); return !!p && /\bactive\b/.test(p.className); }
+  function say(raw){                                                              // '' = nothing to change
+    if(raw == null || !/[A-Za-z]/.test(raw)) return '';
+    var t = raw.replace(/\s+/g, ' ').trim(), n = [];
+    var k = t.replace(/\u2019/g, "'").replace(NUM, function(x){ n.push(x.replace(/(st|nd|rd|th)$/i, '')); return '#'; });
+    var v = D[k] || D[k.replace(/'/g, '\u2019')] || '';
+    if(!v){ if(!KEEP.test(k)) missed[t] = 1; return ''; }
+    return v.replace(/\{(\d)\}/g, function(_, i){ return n[i] == null ? '' : n[i]; });
+  }
+  function safe(h){ return h.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/&lt;(\/?)b>/g, '<$1b>'); }          // bold is the only mark-up a word file can carry
+  function pad(raw, v){ return (/^\s/.test(raw) ? ' ' : '') + v + (/\s$/.test(raw) ? ' ' : ''); }
+
+  var done = [], ATTR = ['aria-label', 'title'];                                   // what was changed, so English can come back
+  function skip(el){ return !el || !el.closest || el.closest('title,script,style,noscript,.fb-lang,#walletbar,#paidOverlay,#confirmSheet,#postedSheet,#testBanner,#modePaid'); }
+  function text(n){
+    var el = n.parentNode; if(skip(el)) return;
+    if(n.__fbT === n.nodeValue) return;                                           // our own Korean
+    /* a sentence with bold words inside is one phrase: the whole sentence is swapped */
+    for(var up = el, i = 0; up && i < 2; up = up.parentNode, i++){
+      if(!up.children || !up.children.length || !/^(LI|P|SMALL|SPAN)$/.test(up.tagName) || up.querySelector('[id],button,a')) continue;
+      var had = Object.keys(missed), whole = say(up.textContent);
+      if(whole){ done.push({ el:up, html:up.innerHTML, was:'' }); up.innerHTML = safe(whole); own(up); done[done.length-1].was = up.innerHTML; return; }
+      Object.keys(missed).forEach(function(m){ if(had.indexOf(m) < 0) delete missed[m]; });
+    }
+    var raw = n.nodeValue, v = say(raw);
+    if(v){ v = pad(raw, v); n.nodeValue = v; n.__fbT = v; done.push({ node:n, en:raw, was:v }); }
+  }
+  function own(el){ var w = document.createTreeWalker(el, 4), n; while((n = w.nextNode())) n.__fbT = n.nodeValue; }
+  function attrs(el){ if(skip(el)) return; ATTR.forEach(function(a){ var raw = el.getAttribute && el.getAttribute(a), v = raw && !(el.__fbA && el.__fbA[a] === raw) && say(raw);
+    if(v && v !== raw){ (el.__fbA = el.__fbA || {})[a] = v; el.setAttribute(a, v); done.push({ el:el, attr:a, en:raw, was:v }); } }); }
+  function walk(root){
+    if(lang === 'en') return;
+    if(root.nodeType === 3) return text(root);
+    if(root.nodeType !== 1 && root.nodeType !== 9) return;
+    var w = document.createTreeWalker(root, 4), n, all = [], els; while((n = w.nextNode())) all.push(n);
+    all.forEach(function(x){ if(x.isConnected) text(x); });
+    if(root.nodeType === 1) attrs(root);
+    els = root.querySelectorAll('[aria-label],[title]'); for(var i = 0; i < els.length; i++) attrs(els[i]);
+  }
+  var eye = new MutationObserver(function(ms){ if(lang === 'en') return;
+    ms.forEach(function(m){
+      if(m.type === 'characterData') return text(m.target);
+      if(m.type === 'attributes') return attrs(m.target);
+      for(var i = 0; i < m.addedNodes.length; i++) if(m.addedNodes[i].isConnected) walk(m.addedNodes[i]);
+    }); });
+  function back(){                                                                // English again: only where our Korean still stands
+    done.reverse().forEach(function(c){
+      if(c.node){ if(c.node.nodeValue === c.was) c.node.nodeValue = c.en; c.node.__fbT = null; }
+      else if(c.attr){ if(c.el.getAttribute(c.attr) === c.was) c.el.setAttribute(c.attr, c.en); if(c.el.__fbA) c.el.__fbA[c.attr] = null; }
+      else if(c.el.innerHTML === c.was) c.el.innerHTML = c.html;
+    }); done = [];
+  }
+  function links(){ var a = document.querySelectorAll('.links a, .lnks a'); for(var i = 0; i < a.length; i++){
+    if(!a[i].__fbH) a[i].__fbH = a[i].href;
+    a[i].href = lang !== 'en' && HOME && /finnstergram\.com\/games\/$/.test(a[i].__fbH) ? 'https://finnstergram.com' + HOME : a[i].__fbH; } }
+  function show(v){                                                               // v's words are here, or v is English
+    if(v === 'en' && lang === 'en') return;                                       // rule 0
+    wake(false); if(lang !== 'en') back();
+    lang = v; var h = document.documentElement, on = v !== 'en';
+    h.lang = on ? v : 'en-GB'; h.classList.toggle('fb-other', on);
+    if(show.t){ document.title = show.t; show.t = ''; }
+    if(on){ if(document.body) walk(document.body); var t = say(document.title); if(t){ show.t = document.title; document.title = t; } }
+    links(); wake(on);
+    [].forEach.call(document.querySelectorAll('.fb-lang'), function(x){ x.value = v; });
+  }
+  function read(u){ return fetch(BASE + u, { credentials:'omit' }).then(function(r){ if(!r.ok) throw 0; return r.json(); }); }
+  var words = {}, want = 'en';
+  function set(v){                                                                // a file that does not come: English stays
+    if(!ok(v) || dead || (v !== 'en' && paid())){ v = 'en'; }
+    want = v;
+    if(v === 'en' || words[v]){ D = words[v] || {}; if(v !== 'en') HOME = LANGS[v].home || ''; if(document.body) show(v); return Promise.resolve(lang); }
+    return read(GAME + '.' + v + '.json').then(function(w){ words[v] = w; return want === v && !paid() ? set(v) : lang; }, function(){ want = lang; show(lang); return lang; });
+  }
+  /* the board is a drawing: the words are swapped as they are drawn, and measured. Only while another language is on */
+  var P = window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype, orig = {}, sh = null, sheet = null;
+  function wake(on){
+    if(on === wake.on) return; wake.on = on;
+    if(P) ['fillText', 'strokeText', 'measureText'].forEach(function(f){
+      if(!on){ if(orig[f]) P[f] = orig[f]; return; }
+      var o = orig[f] = P[f]; P[f] = function(){ if(typeof arguments[0] === 'string'){ var v = say(arguments[0]); if(v) arguments[0] = v; } return o.apply(this, arguments); }; });
+    try{ if(on && navigator.share){ sh = navigator.share; navigator.share = function(d){ if(d && d.text){ var v = say(d.text); if(v) d.text = v; } return sh.call(navigator, d); }; } else if(!on && sh){ delete navigator.share; sh = null; } }catch(e){}
+    if(on) eye.observe(document.documentElement, { childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:ATTR }); else eye.disconnect();
+  }
+  function phone(){ try{ return ((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase(); }catch(e){ return ''; } }
+  function boot(){
+    var codes = Object.keys(LANGS); if(!codes.length) return;
+    if(first() === 'en' && !(ok(link) || ok(get('localStorage')) || ok(get('sessionStorage')) || ok(phone().split('-')[0]))) return;   // nothing this player asked for
+    sheet = document.createElement('style');
+    sheet.textContent = '.fb-lang{min-height:44px;min-width:44px;padding:6px 14px;margin-left:8px;border:2px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer}.fb-lang option{color:#1b1530;background:#fff}html.fb-other #modePaid{display:none!important}html:lang(ko) body{word-break:keep-all}';
+    document.head.appendChild(sheet);
+    [].forEach.call(document.querySelectorAll('.foot .links, .card .lnks'), function(p){
+      var b = document.createElement('select'); b.className = 'fb-lang'; b.setAttribute('aria-label', 'Language');
+      ['en'].concat(codes).forEach(function(c){ var o = document.createElement('option'); o.value = c; o.lang = c; o.textContent = c === 'en' ? 'English' : LANGS[c].name; b.appendChild(o); });
+      b.value = 'en'; b.addEventListener('change', function(){ if(paid()){ b.value = 'en'; return; } put('localStorage', b.value); set(b.value); });
+      p.appendChild(b); });
+    set(first());
+  }
+  if(dead || !GAME) return;
+  if(/^(en\b.*)?$/.test(phone()) && (!link || link === 'en') && !(get('sessionStorage') || '').replace('en', '') && !(get('localStorage') || '').replace('en', '')) return;   // rule 0: English ends here
+  read('index.json').then(function(ix){ LANGS = (ix && ix[GAME]) || {};
+    if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot(); }).catch(function(){});
+  window.FB_LANG = { now:function(){ return lang; }, set:set, missed:function(){ return Object.keys(missed); } };
+})();
+</script>
 </head>
 <body>
   <div class="wrap">
